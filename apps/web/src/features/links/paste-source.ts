@@ -33,9 +33,37 @@ export function readSourceLines(content: string): SourceLine[] {
   return extractAddresses(content).map((line) => ({ line: line.line, text: line.text, addressLc: line.address?.address_lc ?? null }));
 }
 
-/** 匹配结果里能用来生成链接的地址（已导入的），按出现顺序去重 */
+export type UniqueMatchedMailbox = {
+  id: number;
+  address: string;
+  status: "active" | "disabled";
+  /** 该地址在粘贴内容里一共出现了几行（例如带 + 与不带 + 归到同一地址时 > 1） */
+  lineCount: number;
+};
+
+/** 匹配结果里能用来生成链接的地址（已导入的），按 mailbox_id 去重并保持首次出现顺序 */
+export function uniqueMatchedMailboxes(items: readonly ShareLinkMatchItem[]): UniqueMatchedMailbox[] {
+  const byId = new Map<number, UniqueMatchedMailbox>();
+  for (const item of items) {
+    if (item.status !== "matched" || item.mailbox_id === null || item.address === null) continue;
+    const existing = byId.get(item.mailbox_id);
+    if (existing) {
+      existing.lineCount += 1;
+    } else {
+      byId.set(item.mailbox_id, {
+        id: item.mailbox_id,
+        address: item.address,
+        status: item.mailbox_status ?? "active",
+        lineCount: 1,
+      });
+    }
+  }
+  return [...byId.values()];
+}
+
+/** 匹配结果里能用来生成链接的地址 id（已导入的），按出现顺序去重 */
 export function matchedMailboxIds(items: readonly ShareLinkMatchItem[]): number[] {
-  return [...new Set(items.flatMap((item) => (item.mailbox_id === null ? [] : [item.mailbox_id])))];
+  return uniqueMatchedMailboxes(items).map((item) => item.id);
 }
 
 export type AppendedRow = { line: number; text: string; url: string };

@@ -222,7 +222,7 @@ export type ShareLinkExport = z.input<typeof shareLinkExportSchema>;
 
 /**
  * 按粘贴的"账号----密码"内容匹配已导入的收件地址（只读，不写库）。
- * 每行一个地址：extractAddresses 提取出 @ 前的基础部分，再与库里已导入的地址匹配；
+ * 每行一个地址：extractAddresses 提取出完整地址（保留 `+` 子地址标签），再与库里已导入的地址匹配；
  * 没导入的地址不会被自动导入，只在 missing 里列出。
  */
 export const SHARE_LINK_MATCH_MAX_LINES = 2000;
@@ -240,7 +240,7 @@ export const shareLinkMatchItemSchema = z.object({
   line: z.number().int(),
   /** 这一行去掉首尾空白后的原文（"原样行 + 链接"的拼接用） */
   text: z.string(),
-  /** 提取并规范化后的地址（@ 前的基础部分）；提取不出地址时为 null */
+  /** 提取并规范化后的完整地址（保留 `+` 子地址标签）；提取不出地址时为 null */
   address: z.string().nullable(),
   status: z.enum(SHARE_LINK_MATCH_STATUSES),
   /** matched：已导入的收件地址 id */

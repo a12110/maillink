@@ -148,7 +148,7 @@ function batchError(action: BatchAction["action"], info: { status: string; has_d
 
 /**
  * 按粘贴的"账号----密码"内容匹配已导入的收件地址（只读：不写库、不建链接、不写审计）。
- * 每行提取出 @ 前的基础部分，与库里的 address_lc 精确匹配：
+ * 每行提取出完整地址（保留 `+` 子地址标签），与库里的 address_lc 精确匹配：
  *   - matched：已导入（停用的地址也报出来，前端提示"买家收不到新邮件"）；
  *   - missing：没导入过（不会自动导入，前端提示先去导入）；
  *   - invalid：这一行里提取不出地址。

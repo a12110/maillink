@@ -4,8 +4,8 @@ import { EMAIL_MAX_LENGTH } from "./limits";
 //
 // 只做一件事：从自由文本里取出候选邮箱并规范化，不做行内列解析（那是 worker 导入解析的事）。
 // 口径（用户裁定）：
-//   - 只取 @ 前的基础部分：`21-daemon.grace+meadow25@icloud.com` → `21-daemon.grace@icloud.com`，
-//     丢弃 `+` 及其后的子地址标签。子地址是同一个邮箱的别名，库里统一按基础地址记一条。
+//   - 保留完整地址（含 `+` 子地址标签）：`21-daemon.grace+meadow25@icloud.com` 与 `21-daemon.grace@icloud.com`
+//     作为两个独立地址分别导入与匹配，不会剥掉 `+meadow25`。
 //   - 行内其余文本（密码、备注等）一律不保留，也不写库。
 //
 // 为什么不用一条大正则一次匹配整行：地址后面紧跟 `----` 再接密码，密码里又可能出现 `@`、点、连字符，
@@ -36,7 +36,7 @@ const LOCAL_SCAN_MAX = 200;
 const MAX_AT_ATTEMPTS = 32;
 
 export type ExtractedAddress = {
-  /** 规范化后的地址：去掉子地址标签、域名小写、本地部分保留原样大小写 */
+  /** 规范化后的地址：保留完整本地部分（含 `+` 子地址标签）、域名小写、本地部分保留原样大小写 */
   address: string;
   /** 全小写形式，用于去重与查库 */
   address_lc: string;
@@ -76,12 +76,6 @@ function isValidDomain(domain: string): boolean {
   return TOP_LEVEL_DOMAIN.test(labels.at(-1) ?? "");
 }
 
-/** 去掉子地址标签：`local+tag` → `local`；本地部分里没有 `+` 时原样返回 */
-function stripSubaddress(local: string): string {
-  const plus = local.indexOf("+");
-  return plus === -1 ? local : local.slice(0, plus);
-}
-
 /** 从 at（`@` 的位置）向左取本地部分字符，返回起始下标 */
 function localStart(text: string, at: number): number {
   let index = at;
@@ -108,7 +102,7 @@ function buildAddress(text: string, at: number): ExtractedAddress | null {
   const localScan = text.slice(start, at);
   const lastSeparator = localScan.lastIndexOf("--");
   const localStartIndex = lastSeparator === -1 ? start : start + lastSeparator + 2;
-  const local = stripSubaddress(text.slice(localStartIndex, at));
+  const local = text.slice(localStartIndex, at);
   if (local.length === 0 || local.length > LOCAL_PART_MAX_LENGTH || !LOCAL_PART.test(local)) return null;
   const address = `${local}@${domain.toLowerCase()}`;
   if (address.length > EMAIL_MAX_LENGTH) return null;

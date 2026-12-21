@@ -57,16 +57,18 @@ describe("导入解析（纯函数）", () => {
     expect(parseMailboxImport("  Foo.Bar@Example.COM ", [])[0]).toMatchObject({ address: "Foo.Bar@example.com", extracted: false });
   });
 
-  it("地址列混着密码：提取 @ 前的基础部分，其余文本丢弃、不写备注", () => {
+  it("地址列混着密码：保留完整地址（含 + 标签），其余文本丢弃、不写备注；带 + 与不带 + 互不判重", () => {
     const four = "21-daemon.grace+meadow25@icloud.com----J(D#(jd32----3zdo3dj23j";
     const two = "21-daemon.grace+meadow25@icloud.com--J(D#(jd32--3zdo3dj23j";
-    const lines = parseMailboxImport(`${four}\n${two}`, []);
+    const plain = "21-daemon.grace@icloud.com----otherpw";
+    const lines = parseMailboxImport(`${four}\n${two}\n${plain}`, []);
     expect(lines.map((line) => [line.address, line.address_lc, line.extracted, line.note])).toEqual([
-      ["21-daemon.grace@icloud.com", "21-daemon.grace@icloud.com", true, null],
+      ["21-daemon.grace+meadow25@icloud.com", "21-daemon.grace+meadow25@icloud.com", true, null],
+      ["21-daemon.grace+meadow25@icloud.com", "21-daemon.grace+meadow25@icloud.com", true, null],
       ["21-daemon.grace@icloud.com", "21-daemon.grace@icloud.com", true, null],
     ]);
     // 原文保留在 input 里，方便管理员核对
-    expect(lines.map((line) => line.input)).toEqual([four, two]);
+    expect(lines.map((line) => line.input)).toEqual([four, two, plain]);
   });
 
   it("混着密码的行仍可带平台列与统一标签；地址后面跟 `----pw` 不会被当成域名的一部分", () => {

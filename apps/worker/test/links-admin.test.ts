@@ -233,19 +233,22 @@ describe("POST /api/admin/links/match-mailboxes", () => {
     return { status: res.status, body: (await res.json()) as ShareLinkMatchResponse };
   };
 
-  it("账号----密码：提取 @ 前的基础部分，匹配已导入的地址；原文照常返回", async () => {
-    await importMailboxes(cookie, ["21-daemon.grace@icloud.com"]);
+  it("账号----密码：保留完整地址（带 + 与不带 + 分别匹配到各自 mailbox_id）；原文照常返回", async () => {
+    await importMailboxes(cookie, ["21-daemon.grace+meadow25@icloud.com", "21-daemon.grace@icloud.com"]);
     const four = "21-daemon.grace+meadow25@icloud.com----J(D#(jd32----3zdo3dj23j";
     const two = "21-daemon.grace+meadow25@icloud.com--J(D#(jd32--3zdo3dj23j";
-    const { status, body } = await match(`${four}\n${two}`);
+    const plain = "21-daemon.grace@icloud.com----otherpw";
+    const { status, body } = await match(`${four}\n${two}\n${plain}`);
     expect(status).toBe(200);
-    expect(body.summary).toEqual({ matched: 2, missing: 0, invalid: 0 });
+    expect(body.summary).toEqual({ matched: 3, missing: 0, invalid: 0 });
     expect(body.items.map((item) => [item.line, item.text, item.address, item.status, item.mailbox_status])).toEqual([
-      [1, four, "21-daemon.grace@icloud.com", "matched", "active"],
-      [2, two, "21-daemon.grace@icloud.com", "matched", "active"],
+      [1, four, "21-daemon.grace+meadow25@icloud.com", "matched", "active"],
+      [2, two, "21-daemon.grace+meadow25@icloud.com", "matched", "active"],
+      [3, plain, "21-daemon.grace@icloud.com", "matched", "active"],
     ]);
-    // 两行是同一个地址：mailbox_id 相同，前端据此去重，只生成一个链接
+    // 前两行是同一个完整地址：mailbox_id 相同；第 3 行是不带 + 的独立地址：mailbox_id 不同
     expect(body.items[0]?.mailbox_id).toBe(body.items[1]?.mailbox_id);
+    expect(body.items[0]?.mailbox_id).not.toBe(body.items[2]?.mailbox_id);
   });
 
   it("没导入的地址不自动导入（missing），提取不出地址的行是 invalid", async () => {

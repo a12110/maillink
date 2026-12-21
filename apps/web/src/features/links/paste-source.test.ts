@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ShareLinkCreateResponse, ShareLinkMatchItem } from "@maillink/shared";
-import { DEFAULT_JOINER, joinLine, matchedMailboxIds, normalizeJoiner, pairLinesWithLinks, readSourceLines, renderAppended } from "./paste-source";
+import { DEFAULT_JOINER, joinLine, matchedMailboxIds, normalizeJoiner, pairLinesWithLinks, readSourceLines, renderAppended, uniqueMatchedMailboxes } from "./paste-source";
 
 const FOUR_DASH = "21-daemon.grace+meadow25@icloud.com----J(D#(jd32----3zdo3dj23j";
 const TWO_DASH = "21-daemon.grace+meadow25@icloud.com--J(D#(jd32--3zdo3dj23j";
@@ -59,44 +59,55 @@ describe("分隔符", () => {
 });
 
 describe("readSourceLines", () => {
-  it("每行给出原文与提取出的基础地址（全小写），行号按原文本计", () => {
+  it("每行给出原文与提取出的完整地址（全小写，保留 + 标签），行号按原文本计", () => {
     expect(readSourceLines(`${FOUR_DASH}\n\n只有密码\n${TWO_DASH}`)).toEqual([
-      { line: 1, text: FOUR_DASH, addressLc: "21-daemon.grace@icloud.com" },
+      { line: 1, text: FOUR_DASH, addressLc: "21-daemon.grace+meadow25@icloud.com" },
       { line: 3, text: "只有密码", addressLc: null },
-      { line: 4, text: TWO_DASH, addressLc: "21-daemon.grace@icloud.com" },
+      { line: 4, text: TWO_DASH, addressLc: "21-daemon.grace+meadow25@icloud.com" },
     ]);
   });
 });
 
-describe("matchedMailboxIds", () => {
-  const item = (line: number, mailbox_id: number | null): ShareLinkMatchItem => ({
+describe("matchedMailboxIds 与 uniqueMatchedMailboxes", () => {
+  const item = (line: number, mailbox_id: number | null, address?: string): ShareLinkMatchItem => ({
     line,
     text: `line ${line}`,
-    address: mailbox_id === null ? null : `a${line}@x.com`,
+    address: mailbox_id === null ? null : (address ?? `a${line}@x.com`),
     status: mailbox_id === null ? "missing" : "matched",
     mailbox_id,
     mailbox_status: mailbox_id === null ? null : "active",
   });
 
-  it("按出现顺序去重，跳过没导入的", () => {
-    expect(matchedMailboxIds([item(1, 5), item(2, null), item(3, 5), item(4, 7)])).toEqual([5, 7]);
+  it("按出现顺序去重，跳过没导入的；重复命中同一 mailbox_id 累加 lineCount（避免提交重复 id）", () => {
+    const items = [
+      item(1, 5, "21-daemon.grace@icloud.com"),
+      item(2, null),
+      item(3, 5, "21-daemon.grace@icloud.com"),
+      item(4, 7, "other@icloud.com"),
+    ];
+    expect(matchedMailboxIds(items)).toEqual([5, 7]);
+    expect(uniqueMatchedMailboxes(items)).toEqual([
+      { id: 5, address: "21-daemon.grace@icloud.com", status: "active", lineCount: 2 },
+      { id: 7, address: "other@icloud.com", status: "active", lineCount: 1 },
+    ]);
   });
 });
 
 describe("pairLinesWithLinks 与 renderAppended", () => {
-  it("按地址把原样行与链接配对；原样行原样保留（含子地址标签与密码）", () => {
-    const lines = readSourceLines(`${FOUR_DASH}\nb@x.com----pw2`);
+  it("按完整地址把原样行与链接配对；带 + 与不带 + 各自对应自己的链接、互不串行", () => {
+    const plainLine = "21-daemon.grace@icloud.com----pw2";
+    const lines = readSourceLines(`${FOUR_DASH}\n${plainLine}`);
     const rows = pairLinesWithLinks(lines, createResult([
-      ["21-daemon.grace@icloud.com", "https://h/s/T1"],
-      ["b@x.com", "https://h/s/T2"],
+      ["21-daemon.grace+meadow25@icloud.com", "https://h/s/T1"],
+      ["21-daemon.grace@icloud.com", "https://h/s/T2"],
     ]));
     expect(rows.map((row) => row.line)).toEqual([1, 2]);
-    expect(renderAppended(rows, "----")).toBe(`${FOUR_DASH}----https://h/s/T1\nb@x.com----pw2----https://h/s/T2\n`);
+    expect(renderAppended(rows, "----")).toBe(`${FOUR_DASH}----https://h/s/T1\n${plainLine}----https://h/s/T2\n`);
   });
 
   it("同一地址出现两次：两行共用同一个链接", () => {
     const lines = readSourceLines(`${FOUR_DASH}\n${TWO_DASH}`);
-    const rows = pairLinesWithLinks(lines, createResult([["21-daemon.grace@icloud.com", "https://h/s/T1"]]));
+    const rows = pairLinesWithLinks(lines, createResult([["21-daemon.grace+meadow25@icloud.com", "https://h/s/T1"]]));
     expect(rows).toHaveLength(2);
     expect(renderAppended(rows, "--")).toBe(`${FOUR_DASH}--https://h/s/T1\n${TWO_DASH}--https://h/s/T1\n`);
   });

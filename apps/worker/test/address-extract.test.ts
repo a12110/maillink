@@ -4,18 +4,23 @@ import { extractAddress, extractAddresses, splitLines } from "@maillink/shared";
 // 用户实际会粘贴的两种写法：四连字符与两连字符分隔，密码里带括号、#、大小写与数字。
 const FOUR_DASH = "21-daemon.grace+meadow25@icloud.com----J(D#(jd32----3zdo3dj23j";
 const TWO_DASH = "21-daemon.grace+meadow25@icloud.com--J(D#(jd32--3zdo3dj23j";
-const BASE = "21-daemon.grace@icloud.com";
+const FULL = "21-daemon.grace+meadow25@icloud.com";
 
 describe("extractAddress：从一行文本里提取邮箱", () => {
-  it("四连字符分隔：取 @ 前的基础部分，丢弃子地址标签与后面的密码", () => {
+  it("四连字符分隔：保留完整地址（含 + 子地址标签），丢弃后面的密码", () => {
     const found = extractAddress(FOUR_DASH);
-    expect(found).toMatchObject({ address: BASE, address_lc: BASE, raw: "21-daemon.grace+meadow25@icloud.com" });
+    expect(found).toMatchObject({ address: FULL, address_lc: FULL, raw: FULL });
     // 原文区间只覆盖邮箱本身，不含分隔符与密码
     expect(FOUR_DASH.slice(found?.start ?? 0, found?.end ?? 0)).toBe(found?.raw);
   });
 
-  it("两连字符分隔：同样提取出基础地址", () => {
-    expect(extractAddress(TWO_DASH)?.address).toBe(BASE);
+  it("两连字符分隔：同样提取出完整地址", () => {
+    expect(extractAddress(TWO_DASH)?.address).toBe(FULL);
+  });
+
+  it("带 + 与不带 + 的同一邮箱作为两个独立地址分别提取", () => {
+    expect(extractAddress("21-daemon.grace+meadow25@icloud.com----pw1")?.address).toBe("21-daemon.grace+meadow25@icloud.com");
+    expect(extractAddress("21-daemon.grace@icloud.com----pw2")?.address).toBe("21-daemon.grace@icloud.com");
   });
 
   it("没有子地址标签时原样保留", () => {
@@ -28,8 +33,8 @@ describe("extractAddress：从一行文本里提取邮箱", () => {
     expect(extractAddress("no-at-sign")).toBeNull();
   });
 
-  it("域名小写、本地部分保留大小写（与导入规范化一致）", () => {
-    expect(extractAddress("Foo.Bar+tag@Example.COM----pw")?.address).toBe("Foo.Bar@example.com");
+  it("域名小写、本地部分保留大小写与 + 标签（与导入规范化一致）", () => {
+    expect(extractAddress("Foo.Bar+tag@Example.COM----pw")?.address).toBe("Foo.Bar+tag@example.com");
     expect(extractAddress("Foo.Bar@Example.COM")?.address_lc).toBe("foo.bar@example.com");
   });
 
@@ -86,7 +91,7 @@ describe("splitLines 与 extractAddresses", () => {
   it("逐行给出原文与提取结果，顺序与输入一致，没有地址的行 address 为 null；行号按原文本计（空行也计数）", () => {
     const lines = extractAddresses(`${FOUR_DASH}\n\n只有密码没有邮箱\n${TWO_DASH}`);
     expect(lines.map((line) => line.text)).toEqual([FOUR_DASH, "只有密码没有邮箱", TWO_DASH]);
-    expect(lines.map((line) => line.address?.address ?? null)).toEqual([BASE, null, BASE]);
+    expect(lines.map((line) => line.address?.address ?? null)).toEqual([FULL, null, FULL]);
     expect(lines.map((line) => line.line)).toEqual([1, 3, 4]);
   });
 });

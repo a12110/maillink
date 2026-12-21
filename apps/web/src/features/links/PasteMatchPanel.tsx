@@ -6,10 +6,11 @@ import { api } from "../../api/instance";
 import { describeError } from "../../lib/messages";
 import { Button, Checkbox, ErrorCallout, TextAreaField } from "../../ui";
 import type { PickedMailbox } from "./MailboxPicker";
-import { matchedMailboxIds } from "./paste-source";
+import { matchedMailboxIds, uniqueMatchedMailboxes } from "./paste-source";
+import type { UniqueMatchedMailbox } from "./paste-source";
 
 const PASTE_HINT =
-  "每行一个，可以直接粘贴 `账号----密码` 这类内容：只提取 @ 前的基础地址（`+` 后面的标签会去掉）去匹配已导入的收件地址，" +
+  "每行一个，可以直接粘贴 `账号----密码` 这类内容：自动提取完整邮箱地址（带 `+` 与不带 `+` 会分别匹配）去匹配已导入的收件地址，" +
   "其余文本不会保存。没导入过的地址不会自动导入，会列出来让你先去导入。";
 
 type Props = {
@@ -27,15 +28,15 @@ function localError(content: string): string | null {
   return null;
 }
 
-type RowProps = { item: ShareLinkMatchItem; checked: boolean; onToggle: (id: number) => void };
+type RowProps = { item: UniqueMatchedMailbox; checked: boolean; onToggle: (id: number) => void };
 
 function MatchedRow({ item, checked, onToggle }: RowProps) {
-  const id = item.mailbox_id as number;
   return (
     <li>
-      <Checkbox checked={checked} onChange={() => onToggle(id)}>
+      <Checkbox checked={checked} onChange={() => onToggle(item.id)}>
         <span className="mono">{item.address}</span>
-        {item.mailbox_status === "disabled" ? <span className="field-error">已停用：买家收不到新邮件</span> : null}
+        {item.lineCount > 1 ? <span className="dim">（{item.lineCount} 行）</span> : null}
+        {item.status === "disabled" ? <span className="field-error">已停用：买家收不到新邮件</span> : null}
       </Checkbox>
     </li>
   );
@@ -70,17 +71,18 @@ type ResultProps = {
 
 /** 匹配结果：勾选要生成链接的地址；没导入的与提取不出的只列出，不自动处理 */
 function MatchResult({ result, checked, onToggle, onApply, max }: ResultProps) {
-  const matched = result.items.filter((item) => item.status === "matched");
+  const matched = uniqueMatchedMailboxes(result.items);
   const tooMany = checked.size > max;
+  const dupNote = result.summary.matched > matched.length ? `（合并为 ${matched.length} 个不同地址）` : "";
   return (
     <div className="step-body">
       <p className="field-hint" role="status">
-        匹配到 {result.summary.matched} 个已导入地址，未导入 {result.summary.missing} 个，提取不出地址 {result.summary.invalid} 行。
+        匹配到 {result.summary.matched} 行{dupNote}，未导入 {result.summary.missing} 个，提取不出地址 {result.summary.invalid} 行。
       </p>
       {matched.length > 0 ? (
         <ul className="picker-list">
           {matched.map((item) => (
-            <MatchedRow key={item.line} item={item} checked={item.mailbox_id !== null && checked.has(item.mailbox_id)} onToggle={onToggle} />
+            <MatchedRow key={item.id} item={item} checked={checked.has(item.id)} onToggle={onToggle} />
           ))}
         </ul>
       ) : (
@@ -116,9 +118,9 @@ export function PasteMatchPanel({ content, onContentChange, onApply, max }: Prop
     setChecked((current) => new Set(current.has(id) ? [...current].filter((value) => value !== id) : [...current, id]));
 
   const apply = () => {
-    const picked = (result?.items ?? [])
-      .filter((item) => item.mailbox_id !== null && checked.has(item.mailbox_id))
-      .map((item) => ({ id: item.mailbox_id as number, address: item.address }));
+    const picked = uniqueMatchedMailboxes(result?.items ?? [])
+      .filter((item) => checked.has(item.id))
+      .map((item) => ({ id: item.id, address: item.address }));
     onApply(picked);
   };
 

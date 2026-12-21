@@ -20,7 +20,7 @@ type Props = {
 
 const FORMAT_HINT = `每行一个地址，可带平台与备注：地址[,平台[,备注]]（逗号或制表符分隔）。平台列会成为该地址的标签，多个用空白、; 或 | 分隔；备注含逗号时用双引号括起。首行是 address / 地址 表头时自动跳过。一次最多 ${MAILBOX_LIMITS.importMaxLines} 行。`;
 
-const EXTRACT_HINT = "也可以直接粘贴 `账号----密码` 这类内容：只提取 @ 前的基础地址（`+` 后面的标签会去掉），密码等其余文本不会保存。";
+const EXTRACT_HINT = "也可以直接粘贴 `账号----密码` 这类内容：自动提取完整邮箱地址（带 `+` 号的地址会完整保留），密码等其余文本不会保存。";
 
 function tagError(tag: string): string | undefined {
   const parsed = mailboxTagSchema.safeParse(tag);
