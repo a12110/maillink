@@ -34,6 +34,8 @@ export type CreateDraft = {
   turnstile: boolean;
   /** 允许 API 取码（GET /api/s/<token>/code），默认开 */
   api: boolean;
+  /** 第 1 步粘贴进来的"账号----密码"内容（只用于匹配地址与结果页拼"原样行 + 链接"，不进请求体） */
+  pasted: string;
 };
 
 export const EMPTY_DRAFT: CreateDraft = {
@@ -58,6 +60,7 @@ export const EMPTY_DRAFT: CreateDraft = {
   pollInterval: "",
   turnstile: false,
   api: true,
+  pasted: "",
 };
 
 export type CreateField =

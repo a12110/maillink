@@ -3,16 +3,18 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   LINK_ACCESS_LIMITS,
   SHARE_LINK_LIMITS,
+  SHARE_LINK_MATCH_MAX_LINES,
   type AdminShareLink,
   type ShareLinkBatchResponse,
   type ShareLinkExportResponse,
   type ShareLinkListResponse,
+  type ShareLinkMatchResponse,
   type ShareLinkToken,
 } from "@maillink/shared";
 import { sha256Hex } from "../src/auth/crypto";
 import { LINK_POLL_MIN_SEC, MAX_MAILBOXES_PER_LINK } from "../src/constants";
 import { decryptLinkToken, linkTokenKey } from "../src/links/token";
-import { adminSession, api, auditRows, resetApp } from "./helpers";
+import { adminSession, api, auditRows, createSessionCookie, createUser, resetApp } from "./helpers";
 import { createLink, createLinks, createRuleGroup, importMailboxes, linkRow, type ErrorBody } from "./link-helpers";
 
 let cookie: string;
@@ -222,6 +224,66 @@ describe("POST /api/admin/links/batch", () => {
     expect((await batch({ ids: [b.id], action: "revoke" })).results[0]?.ok).toBe(true);
     expect((await batch({ ids: [b.id], action: "resume" })).results[0]).toEqual({ id: b.id, ok: false, error: "link_revoked" });
     expect((await auditRows("link.batch")).length).toBe(7);
+  });
+});
+
+describe("POST /api/admin/links/match-mailboxes", () => {
+  const match = async (content: string) => {
+    const res = await api("/api/admin/links/match-mailboxes", { cookie, json: { content } });
+    return { status: res.status, body: (await res.json()) as ShareLinkMatchResponse };
+  };
+
+  it("账号----密码：提取 @ 前的基础部分，匹配已导入的地址；原文照常返回", async () => {
+    await importMailboxes(cookie, ["21-daemon.grace@icloud.com"]);
+    const four = "21-daemon.grace+meadow25@icloud.com----J(D#(jd32----3zdo3dj23j";
+    const two = "21-daemon.grace+meadow25@icloud.com--J(D#(jd32--3zdo3dj23j";
+    const { status, body } = await match(`${four}\n${two}`);
+    expect(status).toBe(200);
+    expect(body.summary).toEqual({ matched: 2, missing: 0, invalid: 0 });
+    expect(body.items.map((item) => [item.line, item.text, item.address, item.status, item.mailbox_status])).toEqual([
+      [1, four, "21-daemon.grace@icloud.com", "matched", "active"],
+      [2, two, "21-daemon.grace@icloud.com", "matched", "active"],
+    ]);
+    // 两行是同一个地址：mailbox_id 相同，前端据此去重，只生成一个链接
+    expect(body.items[0]?.mailbox_id).toBe(body.items[1]?.mailbox_id);
+  });
+
+  it("没导入的地址不自动导入（missing），提取不出地址的行是 invalid", async () => {
+    const before = (await api("/api/admin/mailboxes", { cookie })).status;
+    expect(before).toBe(200);
+    const { body } = await match("nope@example.com----pw\n只有密码没有邮箱");
+    expect(body.summary).toEqual({ matched: 0, missing: 1, invalid: 1 });
+    expect(body.items.map((item) => [item.status, item.mailbox_id, item.address])).toEqual([
+      ["missing", null, "nope@example.com"],
+      ["invalid", null, null],
+    ]);
+    // 只读：不写库、不写审计
+    expect(await env.APP_DB.prepare("SELECT COUNT(*) AS n FROM mailboxes").first<{ n: number }>()).toEqual({ n: 3 });
+    expect(await auditRows("link.match_mailboxes")).toEqual([]);
+  });
+
+  it("停用的地址也报出来（matched + disabled），让管理员知道买家收不到新邮件", async () => {
+    await env.APP_DB.prepare("UPDATE mailboxes SET status = 'disabled' WHERE id = ?").bind(box("a@example.com")).run();
+    const { body } = await match("a@example.com----pw");
+    expect(body.items[0]).toMatchObject({ status: "matched", mailbox_id: box("a@example.com"), mailbox_status: "disabled" });
+  });
+
+  it("大小写不同也算匹配到同一个地址；行号按原文本计（空行也计数）", async () => {
+    const { body } = await match("\nA@Example.COM----pw");
+    expect(body.items[0]).toMatchObject({ line: 2, status: "matched", mailbox_id: box("a@example.com"), address: "A@example.com" });
+  });
+
+  it("校验：空内容 400；超过行数上限 400", async () => {
+    expect((await match("")).status).toBe(400);
+    const many = Array.from({ length: SHARE_LINK_MATCH_MAX_LINES + 1 }, (_, i) => `a${i}@example.com`).join("\n");
+    const res = await api("/api/admin/links/match-mailboxes", { cookie, json: { content: many } });
+    expect(await errorOf(res)).toEqual({ status: 400, code: "too_many_lines" });
+  });
+
+  it("权限：普通用户 403", async () => {
+    const userCookie = (await createSessionCookie(await createUser({ username: "plain" }))).cookie;
+    const res = await api("/api/admin/links/match-mailboxes", { cookie: userCookie, json: { content: "a@example.com" } });
+    expect(res.status).toBe(403);
   });
 });
 

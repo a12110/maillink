@@ -14,6 +14,7 @@ const item = (line: number, status: MailboxImportItem["status"], reason: Mailbox
   status,
   reason,
   id: null,
+  extracted: false,
 });
 
 describe("导入输入的本地检查", () => {

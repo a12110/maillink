@@ -1,11 +1,12 @@
 import type { ShareLinkCreateResponse } from "@maillink/shared";
 import { Callout } from "../../ui";
+import { AppendedLinksPanel } from "./AppendedLinksPanel";
 import { ExportPanel } from "./ExportPanel";
 import { LinkUrlBox } from "./LinkUrlBox";
 import { linkTitle } from "./labels";
 
 /** 结果页：完整链接只在这里显示一次（关闭后要用“复制链接”，会写审计）；可复制、导出 CSV 或按行模板 */
-export function CreateResult({ result }: { result: ShareLinkCreateResponse }) {
+export function CreateResult({ result, pasted = "" }: { result: ShareLinkCreateResponse; /** 第 1 步粘贴过的内容；给了才显示"原样行 + 链接" */ pasted?: string }) {
   const ids = result.items.map((item) => item.link.id);
   return (
     <div className="step-body">
@@ -28,6 +29,7 @@ export function CreateResult({ result }: { result: ShareLinkCreateResponse }) {
           </li>
         ))}
       </ul>
+      <AppendedLinksPanel pasted={pasted} result={result} />
       <ExportPanel ids={ids} primary={false} />
     </div>
   );

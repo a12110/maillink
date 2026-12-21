@@ -7,6 +7,7 @@ import {
   shareLinkCreateResponseSchema,
   shareLinkExportResponseSchema,
   shareLinkListResponseSchema,
+  shareLinkMatchResponseSchema,
   shareLinkRotateResponseSchema,
   shareLinkTokenSchema,
 } from "@maillink/shared";
@@ -15,6 +16,7 @@ import type {
   ShareLinkCreate,
   ShareLinkExport,
   ShareLinkListQuery,
+  ShareLinkMatchRequest,
   ShareLinkRebind,
   ShareLinkReset,
   ShareLinkRotate,
@@ -45,6 +47,9 @@ export function createLinkEndpoints(client: ApiClient) {
     previewLink: (id: number, limit?: number) => request({ path: `${BASE}/${id}/preview`, query: { limit }, schema: linkPreviewResponseSchema }),
     batchLinks: (body: ShareLinkBatch) => request({ method: "POST", path: `${BASE}/batch`, body, schema: shareLinkBatchResponseSchema }),
     exportLinks: (body: ShareLinkExport) => request({ method: "POST", path: `${BASE}/export`, body, schema: shareLinkExportResponseSchema }),
+    /** 按粘贴的"账号----密码"内容匹配已导入的收件地址（只读） */
+    matchLinkMailboxes: (body: ShareLinkMatchRequest) =>
+      request({ method: "POST", path: `${BASE}/match-mailboxes`, body, schema: shareLinkMatchResponseSchema }),
     /** 选规则组 / 筛选用 */
     listRuleGroupChoices: () => request({ path: "/api/admin/rule-groups", schema: adminRuleGroupListSchema }),
   };

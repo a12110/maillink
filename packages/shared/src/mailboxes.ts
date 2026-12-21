@@ -131,6 +131,8 @@ export const mailboxImportItemSchema = z.object({
   reason: z.enum(MAILBOX_IMPORT_REASONS).nullable(),
   /** 正式导入后新增或已存在的收件地址 id；预览与无效行为 null */
   id: z.number().int().nullable(),
+  /** 地址是从混着其他文本的单元格里提取出来的（`账号----密码`）：其余文本已丢弃，预览里提示管理员核对 */
+  extracted: z.boolean(),
 });
 export type MailboxImportItem = z.infer<typeof mailboxImportItemSchema>;
 

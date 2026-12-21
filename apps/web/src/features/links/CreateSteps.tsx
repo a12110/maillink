@@ -6,13 +6,14 @@ import { linkRuleGroupChoicesQuery } from "../../api/links-queries";
 import { describeError } from "../../lib/messages";
 import { Callout, ErrorCallout, Segmented } from "../../ui";
 import { MailboxPicker } from "./MailboxPicker";
+import { PasteMatchPanel } from "./PasteMatchPanel";
 import type { CreateDraft, CreateMode, FieldErrors } from "./create-form";
 
 type StepProps = { draft: CreateDraft; errors: FieldErrors; onChange: (patch: Partial<CreateDraft>) => void };
 
 const VIEW_LABEL: Record<string, string> = { code_only: "仅验证码", text: "纯文本", full: "完整邮件", meta_only: "仅元信息" };
 
-/** 第 1 步：选收件地址 + 一址一链 / 合并为一链 */
+/** 第 1 步：选收件地址 + 一址一链 / 合并为一链；也可以粘贴"账号----密码"内容自动匹配地址 */
 export function AddressesStep({ draft, errors, onChange }: StepProps) {
   const combinedTooMany = draft.mode === "combined" && draft.mailboxes.length > SHARE_LINK_LIMITS.mailboxesPerLink;
   const count = draft.mailboxes.length;
@@ -37,6 +38,12 @@ export function AddressesStep({ draft, errors, onChange }: StepProps) {
         hint={hint}
       />
       {combinedTooMany ? <p className="field-error">合并为一链最多 {SHARE_LINK_LIMITS.mailboxesPerLink} 个地址，请减少选择或改用“一址一链”。</p> : null}
+      <PasteMatchPanel
+        content={draft.pasted}
+        onContentChange={(pasted) => onChange({ pasted })}
+        onApply={(mailboxes) => onChange({ mailboxes })}
+        max={SHARE_LINK_LIMITS.createMaxMailboxes}
+      />
     </div>
   );
 }

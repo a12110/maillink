@@ -70,7 +70,7 @@ export function CreateLinkDialog({ preselected, onClose, onCreated }: Props) {
             <RadixDialog.Description id="create-link-desc" className="dialog-desc">
               {result ? "复制链接发给买家，或导出成文件 / 发卡平台的库存行。" : "选择收件地址与规则组，设置访问约束，一次生成一个或多个链接。"}
             </RadixDialog.Description>
-            {result ? <CreateResult result={result} /> : <Steps form={form} />}
+            {result ? <CreateResult result={result} pasted={form.draft.pasted} /> : <Steps form={form} />}
           </div>
           <div className="dialog-foot">
             <Footer form={form} onClose={onClose} />

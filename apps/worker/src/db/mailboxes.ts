@@ -124,6 +124,16 @@ export async function findMailboxIdsByAddressLc(db: D1Database, addressesLc: rea
   return new Map(results.map((row) => [row.address_lc, row.id]));
 }
 
+/** 已存在的 address_lc → { id, status }（按粘贴内容匹配收件地址用；停用的地址也要报出来） */
+export async function findMailboxRefsByAddressLc(db: D1Database, addressesLc: readonly string[]): Promise<Map<string, { id: number; status: MailboxStatus }>> {
+  if (addressesLc.length === 0) return new Map();
+  const { results } = await db
+    .prepare("SELECT id, address_lc, status FROM mailboxes WHERE address_lc IN (SELECT value FROM json_each(?1))")
+    .bind(JSON.stringify(addressesLc))
+    .all<{ id: number; address_lc: string; status: MailboxStatus }>();
+  return new Map(results.map((row) => [row.address_lc, { id: row.id, status: row.status }]));
+}
+
 export type NewMailbox = { address: string; address_lc: string; note: string | null; tags: string[] };
 
 /**

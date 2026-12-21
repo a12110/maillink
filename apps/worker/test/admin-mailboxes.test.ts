@@ -52,6 +52,31 @@ describe("导入解析（纯函数）", () => {
     expect(lines[0]).toMatchObject({ line: 3, address: "A@x.com", address_lc: "a@x.com", note: "备注", tags: ["vip", "gold", "batch1"], error: null });
     expect(lines[1]).toMatchObject({ line: 4, note: null, tags: ["bad", "batch1"], error: null });
   });
+
+  it("整格就是地址时不算提取（extracted 为 false），保持既有规范化", () => {
+    expect(parseMailboxImport("  Foo.Bar@Example.COM ", [])[0]).toMatchObject({ address: "Foo.Bar@example.com", extracted: false });
+  });
+
+  it("地址列混着密码：提取 @ 前的基础部分，其余文本丢弃、不写备注", () => {
+    const four = "21-daemon.grace+meadow25@icloud.com----J(D#(jd32----3zdo3dj23j";
+    const two = "21-daemon.grace+meadow25@icloud.com--J(D#(jd32--3zdo3dj23j";
+    const lines = parseMailboxImport(`${four}\n${two}`, []);
+    expect(lines.map((line) => [line.address, line.address_lc, line.extracted, line.note])).toEqual([
+      ["21-daemon.grace@icloud.com", "21-daemon.grace@icloud.com", true, null],
+      ["21-daemon.grace@icloud.com", "21-daemon.grace@icloud.com", true, null],
+    ]);
+    // 原文保留在 input 里，方便管理员核对
+    expect(lines.map((line) => line.input)).toEqual([four, two]);
+  });
+
+  it("混着密码的行仍可带平台列与统一标签；地址后面跟 `----pw` 不会被当成域名的一部分", () => {
+    const lines = parseMailboxImport("alias@icloud.com----pw,OpenAI", ["batch1"]);
+    expect(lines[0]).toMatchObject({ address: "alias@icloud.com", tags: ["OpenAI", "batch1"], extracted: true, error: null });
+  });
+
+  it("混着密码的行提取不出地址时按原格式原因判无效", () => {
+    expect(parseMailboxImport("J(D#(jd32----3zdo3dj23j", [])[0]).toMatchObject({ address: null, error: "invalid_format", extracted: false });
+  });
 });
 
 describe("POST /api/admin/mailboxes/import", () => {

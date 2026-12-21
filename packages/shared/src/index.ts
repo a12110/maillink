@@ -1,3 +1,4 @@
+export * from "./address-extract";
 export * from "./auth";
 export * from "./health";
 export * from "./http";

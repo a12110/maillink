@@ -27,9 +27,9 @@ const PREVIEW: MailboxImportResponse = {
   dry_run: true,
   summary: { new: 1, duplicate: 1, invalid: 1 },
   items: [
-    { line: 1, input: "a@icloud.com", address: "a@icloud.com", tags: ["OpenAI", "vip"], note: "备注一", status: "new", reason: null, id: null },
-    { line: 2, input: "not-an-email", address: null, tags: [], note: null, status: "invalid", reason: "invalid_format", id: null },
-    { line: 3, input: "a@icloud.com", address: "a@icloud.com", tags: [], note: null, status: "duplicate", reason: "duplicate_in_input", id: null },
+    { line: 1, input: "a@icloud.com", address: "a@icloud.com", tags: ["OpenAI", "vip"], note: "备注一", status: "new", reason: null, id: null, extracted: false },
+    { line: 2, input: "not-an-email", address: null, tags: [], note: null, status: "invalid", reason: "invalid_format", id: null, extracted: false },
+    { line: 3, input: "a@icloud.com", address: "a@icloud.com", tags: [], note: null, status: "duplicate", reason: "duplicate_in_input", id: null, extracted: false },
   ],
 };
 

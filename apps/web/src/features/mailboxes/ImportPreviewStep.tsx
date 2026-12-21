@@ -33,6 +33,7 @@ function ItemList({ items }: { items: MailboxImportItem[] }) {
           <div className="import-meta">
             <Cell label="标签" value={item.tags.join("、")} />
             <Cell label="备注" value={item.note ?? ""} />
+            {item.extracted ? <Cell label="提取" value="已从这行提取地址，其余文本未导入" /> : null}
           </div>
           <span className="import-reason">{importReasonLabel(item)}</span>
         </li>

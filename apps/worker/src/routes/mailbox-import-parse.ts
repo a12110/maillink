@@ -1,15 +1,18 @@
-import { MAILBOX_LIMITS, mailboxTagSchema, type MailboxImportItem } from "@maillink/shared";
+import { MAILBOX_LIMITS, extractAddress, hasAddressSeparator, mailboxTagSchema, type MailboxImportItem } from "@maillink/shared";
 import { ApiError } from "../errors";
 import { HTTP_BAD_REQUEST } from "../http-status";
 import { lowerDomain } from "../mail-source";
 
 // 收件地址导入的解析（纯函数）：每行 `地址[,平台[,备注]]`（06 §8），平台列映射成标签（可多个），逗号或制表符分隔，支持 CSV 双引号。
-// 地址规范化：去掉所有空白（含零宽字符）、域名小写（与 temp_email 写库规则一致）；address_lc 全小写，用于去重。
+// 地址列支持"混着密码"的写法：`账号----密码` 这类行按 extractAddress 的口径自动提取地址（只取 @ 前的基础部分），
+// 行内其余文本（密码等）一律丢弃，不写入备注。地址规范化：去掉所有空白（含零宽字符）、域名小写
+// （与 temp_email 写库规则一致）；address_lc 全小写，用于去重。
 
 type Reason = NonNullable<MailboxImportItem["reason"]>;
 
 export type ImportLine = {
   line: number;
+  /** 地址列的原文（可能混着密码） */
   input: string;
   address: string | null;
   address_lc: string | null;
@@ -17,6 +20,8 @@ export type ImportLine = {
   tags: string[];
   /** 格式类问题；重复判定在调用方（需要查库） */
   error: Reason | null;
+  /** 地址是从混着其他文本的单元格里提取出来的（预览里提示管理员：后面的文本没有导入） */
+  extracted: boolean;
 };
 
 const HEADER_CELLS: ReadonlySet<string> = new Set(["address", "email", "mailbox", "地址", "邮箱", "收件地址"]);
@@ -70,6 +75,26 @@ export function normalizeMailboxAddress(input: string): { address: string; addre
   return { address, address_lc: address.toLowerCase() };
 }
 
+/**
+ * 地址列 → 规范化地址。
+ * 单元格里有 `----` 这类分隔符时（`账号----密码`），整格不可能是地址，必须走提取：
+ * `alias@icloud.com----pw` 的域名 `com----pw` 恰好符合"字母数字与连字符"的宽松域名规则，
+ * 先按整格规范化会把它当成一个合法地址写进库里，所以带分隔符时一律先提取。
+ * 整格本身就是地址时原样走 normalizeMailboxAddress（保留"去空白"等既有行为）；
+ * 其余情况能从里面提取出地址时采用提取结果，单元格里的其余文本丢弃。
+ */
+function resolveAddressCell(cell: string): { address: string; address_lc: string; extracted: boolean } | { error: Reason } {
+  if (hasAddressSeparator(cell)) {
+    const found = extractAddress(cell);
+    if (found !== null) return { address: found.address, address_lc: found.address_lc, extracted: true };
+  }
+  const whole = normalizeMailboxAddress(cell);
+  if (!("error" in whole)) return { ...whole, extracted: false };
+  const found = extractAddress(cell);
+  if (found === null) return whole;
+  return { address: found.address, address_lc: found.address_lc, extracted: true };
+}
+
 function parseTags(cell: string | undefined, extra: readonly string[]): { tags: string[] } | { error: Reason } {
   const raw = (cell ?? "").split(TAG_SEPARATORS).filter((tag) => tag.length > 0);
   for (const tag of raw) {
@@ -81,10 +106,10 @@ function parseTags(cell: string | undefined, extra: readonly string[]): { tags: 
 
 function parseLine(lineNo: number, cells: string[], extraTags: readonly string[]): ImportLine {
   const [input = "", tagCell, noteCell = ""] = cells;
-  const base = { line: lineNo, input, address: null, address_lc: null, note: null, tags: [] };
-  const normalized = normalizeMailboxAddress(input);
-  if ("error" in normalized) return { ...base, error: normalized.error };
-  const withAddress = { ...base, ...normalized };
+  const base = { line: lineNo, input, address: null, address_lc: null, note: null, tags: [], extracted: false };
+  const resolved = resolveAddressCell(input);
+  if ("error" in resolved) return { ...base, error: resolved.error };
+  const withAddress = { ...base, address: resolved.address, address_lc: resolved.address_lc, extracted: resolved.extracted };
   if (noteCell.length > MAILBOX_LIMITS.noteMaxLength) return { ...withAddress, error: "note_too_long" };
   const tags = parseTags(tagCell, extraTags);
   if ("error" in tags) return { ...withAddress, error: tags.error };

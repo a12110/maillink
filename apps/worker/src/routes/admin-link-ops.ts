@@ -1,15 +1,20 @@
 import { Hono } from "hono";
 import {
   SHARE_LINK_LIMITS,
+  SHARE_LINK_MATCH_MAX_LINES,
+  extractAddresses,
   linkPreviewQuerySchema,
   shareLinkBatchSchema,
   shareLinkExportSchema,
+  shareLinkMatchRequestSchema,
   shareLinkRebindSchema,
   shareLinkResetSchema,
   shareLinkRotateSchema,
   type LinkPreviewResponse,
   type ShareLinkBatchResponse,
   type ShareLinkExportResponse,
+  type ShareLinkMatchItem,
+  type ShareLinkMatchResponse,
   type ShareLinkRotateResponse,
 } from "@maillink/shared";
 import { compileStoredPolicy, testRuleGroupTagged, type TaggedTestResult } from "../access";
@@ -17,6 +22,7 @@ import { AUDIT_ACTIONS, recordAudit } from "../audit";
 import { nowSec } from "../clock";
 import { LINK_VISITOR_HINT_LENGTH } from "../constants";
 import { deliveredMailIds, listDeliveries, listVisitors } from "../db/link-activity";
+import { findMailboxRefsByAddressLc } from "../db/mailboxes";
 import { applyBatchAction, findLinkStatuses, rebindShareLink, replaceToken, resetShareLink, type BatchAction } from "../db/share-link-writes";
 import { findShareLinkStats, findShareLinksStats, listLinkMailboxes, type ShareLinkStatsRow } from "../db/share-links";
 import type { AppEnv } from "../env";
@@ -139,6 +145,37 @@ function batchError(action: BatchAction["action"], info: { status: string; has_d
   if (action === "extend" && !info.has_deadline) return "no_deadline";
   return "unchanged";
 }
+
+/**
+ * 按粘贴的"账号----密码"内容匹配已导入的收件地址（只读：不写库、不建链接、不写审计）。
+ * 每行提取出 @ 前的基础部分，与库里的 address_lc 精确匹配：
+ *   - matched：已导入（停用的地址也报出来，前端提示"买家收不到新邮件"）；
+ *   - missing：没导入过（不会自动导入，前端提示先去导入）；
+ *   - invalid：这一行里提取不出地址。
+ */
+adminLinkOpsRoutes.post("/match-mailboxes", async (c) => {
+  const db = c.env.APP_DB;
+  const body = await parseJsonBody(c, shareLinkMatchRequestSchema);
+  const lines = extractAddresses(body.content);
+  if (lines.length > SHARE_LINK_MATCH_MAX_LINES) {
+    throw new ApiError(HTTP_BAD_REQUEST, "too_many_lines", `一次最多匹配 ${SHARE_LINK_MATCH_MAX_LINES} 行，本次 ${lines.length} 行`);
+  }
+  const addressesLc = lines.flatMap((line) => (line.address === null ? [] : [line.address.address_lc]));
+  const found = await findMailboxRefsByAddressLc(db, addressesLc);
+  const items: ShareLinkMatchItem[] = lines.map((line) => {
+    const base = { line: line.line, text: line.text, address: line.address?.address ?? null };
+    if (line.address === null) return { ...base, status: "invalid", mailbox_id: null, mailbox_status: null };
+    const ref = found.get(line.address.address_lc);
+    if (ref === undefined) return { ...base, status: "missing", mailbox_id: null, mailbox_status: null };
+    return { ...base, status: "matched", mailbox_id: ref.id, mailbox_status: ref.status };
+  });
+  const count = (status: ShareLinkMatchItem["status"]) => items.filter((item) => item.status === status).length;
+  const response: ShareLinkMatchResponse = {
+    items,
+    summary: { matched: count("matched"), missing: count("missing"), invalid: count("invalid") },
+  };
+  return c.json(response, HTTP_OK);
+});
 
 adminLinkOpsRoutes.post("/batch", async (c) => {
   const db = c.env.APP_DB;

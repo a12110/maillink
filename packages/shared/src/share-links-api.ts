@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LIST_PAGE_SIZE_MAX, SEARCH_KEYWORD_MAX_LENGTH } from "./limits";
+import { MAILBOX_LIMITS } from "./mailboxes";
 import { MAX_UNIX_SECONDS } from "./mails";
 import { ruleGroupTestItemSchema } from "./rule-groups-api";
 import { linkAccessInputSchema, linkAccessViewSchema } from "./share-link-access";
@@ -218,6 +219,46 @@ export const shareLinkExportSchema = z
     path: ["template"],
   });
 export type ShareLinkExport = z.input<typeof shareLinkExportSchema>;
+
+/**
+ * 按粘贴的"账号----密码"内容匹配已导入的收件地址（只读，不写库）。
+ * 每行一个地址：extractAddresses 提取出 @ 前的基础部分，再与库里已导入的地址匹配；
+ * 没导入的地址不会被自动导入，只在 missing 里列出。
+ */
+export const SHARE_LINK_MATCH_MAX_LINES = 2000;
+
+export const shareLinkMatchRequestSchema = z.strictObject({
+  /** 粘贴的内容：每行一个 `账号----密码`（分隔符也可少于两个连字符，只要能提取出地址） */
+  content: z.string().min(1).max(MAILBOX_LIMITS.importMaxChars),
+});
+export type ShareLinkMatchRequest = z.input<typeof shareLinkMatchRequestSchema>;
+
+export const SHARE_LINK_MATCH_STATUSES = ["matched", "missing", "invalid"] as const;
+
+export const shareLinkMatchItemSchema = z.object({
+  /** 输入里的行号（从 1 开始） */
+  line: z.number().int(),
+  /** 这一行去掉首尾空白后的原文（"原样行 + 链接"的拼接用） */
+  text: z.string(),
+  /** 提取并规范化后的地址（@ 前的基础部分）；提取不出地址时为 null */
+  address: z.string().nullable(),
+  status: z.enum(SHARE_LINK_MATCH_STATUSES),
+  /** matched：已导入的收件地址 id */
+  mailbox_id: z.number().int().nullable(),
+  /** matched：库里记录的状态（disabled 的地址能生成链接但买家收不到新邮件，需提示） */
+  mailbox_status: z.enum(["active", "disabled"]).nullable(),
+});
+export type ShareLinkMatchItem = z.infer<typeof shareLinkMatchItemSchema>;
+
+export const shareLinkMatchResponseSchema = z.object({
+  items: z.array(shareLinkMatchItemSchema),
+  summary: z.object({
+    matched: z.number().int(),
+    missing: z.number().int(),
+    invalid: z.number().int(),
+  }),
+});
+export type ShareLinkMatchResponse = z.infer<typeof shareLinkMatchResponseSchema>;
 
 export const shareLinkExportResponseSchema = z.object({
   format: z.enum(SHARE_LINK_EXPORT_FORMATS),
